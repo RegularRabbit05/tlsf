@@ -300,7 +300,7 @@ block_hdr_alloc(tlsf_t *tlsf, tlsf_blk_t *parent, size_t len)
 static inline void
 block_hdr_free(tlsf_t *tlsf, tlsf_blk_t *blk)
 {
-	ASSERT(!block_free_p(blk));
+	if (__predict_false(block_free_p(blk))) abort();
 
 	if (tlsf->blk_hdr_len) {
 		tlsf_blk_t *nextblk;
@@ -310,6 +310,7 @@ block_hdr_free(tlsf_t *tlsf, tlsf_blk_t *blk)
 			ASSERT(validate_blkhdr(tlsf, nextblk));
 		}
 		ASSERT(memset(blk, 0, sizeof(tlsf_blk_t)));
+		blk->len = TLSF_BLK_FREE;
 	} else {
 		tlsf_extblk_t *extblk = (void *)blk;
 		TAILQ_REMOVE(&tlsf->blklist, extblk, entry);
@@ -383,7 +384,7 @@ remove_block(tlsf_t *tlsf, tlsf_blk_t *target, unsigned fli, unsigned sli)
 	 * Last block in SL?  Clear the "free" flag.  If there are SL
 	 * lists with free blocks in the FL class - clear the FL too.
 	 */
-	if (!blk->next) {
+	if (!tlsf->map[fli][sli]) {
 		tlsf->l2_free[fli] &= ~(1UL << sli);
 		if (tlsf->l2_free[fli] == 0) {
 			tlsf->l1_free &= ~(1UL << fli);
@@ -463,8 +464,11 @@ tlsf_ext_alloc(tlsf_t *tlsf, size_t size)
 	 * Round up the size to MBS and then the next size class.
 	 * Get the FL/SL indexes of the size.
 	 */
+	if (size == 0) size = 1;
+	if (size > tlsf->size || size > SIZE_MAX / 2) return NULL;
 	size = roundup2(size, mbs);
 	target = size + (1UL << (ilog2(size) - TLSF_SLI_SHIFT)) - 1;
+	if (target > SIZE_MAX / 2) return NULL;
 	get_mapping(target, &fli, &sli);
 
 	/*

@@ -42,7 +42,6 @@
  *	inserted into the free list.
  */
 
-#include <sys/queue.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -52,6 +51,7 @@
 #include <limits.h>
 #include <strings.h>
 
+#include "queue.h"
 #include "tlsf.h"
 #include "utils.h"
 

@@ -23,6 +23,7 @@ configure_file(
 add_library(tlsf
   src/tlsf.c
   src/tlsf.h
+  src/queue.h
   src/utils.h
 )
 add_library(tlsf::tlsf ALIAS tlsf)

@@ -8,7 +8,12 @@
 #ifndef _TLSF_H_
 #define _TLSF_H_
 
-__BEGIN_DECLS
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 struct tlsf;
 typedef struct tlsf tlsf_t;
@@ -34,6 +39,8 @@ tlsf_blk_t *	tlsf_ext_alloc(tlsf_t *, size_t);
 void		tlsf_ext_free(tlsf_t *, tlsf_blk_t *);
 uintptr_t	tlsf_ext_getaddr(const tlsf_blk_t *, size_t *);
 
-__END_DECLS
+#ifdef __cplusplus
+}
+#endif
 
 #endif

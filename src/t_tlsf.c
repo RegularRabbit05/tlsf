@@ -125,6 +125,104 @@ random_test(const size_t spacelen, const size_t cap, tlsf_mode_t mode)
 	free(p);
 }
 
+static bool
+check_fill(const uint8_t *p, int c, size_t len)
+{
+	while (len--) {
+		if (*p++ != (uint8_t)c)
+			return false;
+	}
+	return true;
+}
+
+static void
+realloc_test(void)
+{
+	static unsigned long space[8192 / sizeof(unsigned long)];
+	uint8_t *a, *b, *c;
+	size_t bytesfree;
+	tlsf_t *tlsf;
+
+	tlsf = tlsf_create((uintptr_t)space, sizeof(space), 0, TLSF_INT);
+	assert(tlsf != NULL);
+	bytesfree = tlsf_unused_space(tlsf);
+
+	/* NULL pointer: allocate. */
+	a = tlsf_realloc(tlsf, NULL, 128);
+	assert(a != NULL);
+	memset(a, 1, 128);
+
+	/* Grow in place, then shrink in place. */
+	assert(tlsf_realloc(tlsf, a, 1024) == a);
+	assert(check_fill(a, 1, 128));
+	assert(tlsf_realloc(tlsf, a, 64) == a);
+	assert(check_fill(a, 1, 64));
+
+	/* A neighbour forces the block to move. */
+	b = tlsf_alloc(tlsf, 64);
+	assert(b != NULL);
+	memset(b, 2, 64);
+	c = tlsf_realloc(tlsf, a, 512);
+	assert(c != NULL && c != a);
+	assert(check_fill(c, 1, 64));
+	assert(check_fill(b, 2, 64));
+
+	/* Failure leaves the block intact. */
+	assert(tlsf_realloc(tlsf, c, sizeof(space)) == NULL);
+	assert(tlsf_realloc(tlsf, c, SIZE_MAX) == NULL);
+	assert(check_fill(c, 1, 64));
+
+	/* Zero size: free. */
+	assert(tlsf_realloc(tlsf, c, 0) == NULL);
+	tlsf_free(tlsf, b);
+	assert(tlsf_unused_space(tlsf) == bytesfree);
+	tlsf_destroy(tlsf);
+}
+
+static void
+random_realloc_test(const size_t spacelen, const size_t cap)
+{
+	uint8_t *space, *p[64] = { NULL };
+	size_t len[64] = { 0 }, bytesfree;
+	tlsf_t *tlsf;
+
+	if ((space = malloc(spacelen)) == NULL) {
+		err(EXIT_FAILURE, "malloc");
+	}
+	tlsf = tlsf_create((uintptr_t)space, spacelen, 0, TLSF_INT);
+	assert(tlsf != NULL);
+	bytesfree = tlsf_unused_space(tlsf);
+
+	for (unsigned n = 0; n < 2000; n++) {
+		const unsigned i = random() % __arraycount(p);
+		const size_t newlen = random() % (cap + 1);
+		const size_t keep = newlen < len[i] ? newlen : len[i];
+		uint8_t *q;
+
+		assert(check_fill(p[i], i, len[i]));
+		q = tlsf_realloc(tlsf, p[i], newlen);
+		if (!q && newlen) {
+			assert(check_fill(p[i], i, len[i]));
+			continue;
+		}
+		if (q) {
+			assert(check_fill(q, i, p[i] ? keep : 0));
+			memset(q, i, newlen);
+		}
+		p[i] = q;
+		len[i] = q ? newlen : 0;
+	}
+	for (unsigned i = 0; i < __arraycount(p); i++) {
+		if (p[i]) {
+			assert(check_fill(p[i], i, len[i]));
+			tlsf_free(tlsf, p[i]);
+		}
+	}
+	assert(tlsf_unused_space(tlsf) == bytesfree);
+	tlsf_destroy(tlsf);
+	free(space);
+}
+
 static void
 random_sizes_test(tlsf_mode_t mode)
 {
@@ -147,6 +245,11 @@ main(void)
 {
 	srandom(time(NULL) ^ getpid());
 	basic_test();
+	realloc_test();
+	for (unsigned n = 0; n < 1024; n++) {
+		random_realloc_test(128 + random() % (64 * 1024),
+		    1 + random() % 4096);
+	}
 	random_sizes_test(TLSF_INT);
 	random_sizes_test(TLSF_EXT);
 	puts("ok");

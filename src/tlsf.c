@@ -556,6 +556,91 @@ tlsf_free(tlsf_t *tlsf, void *ptr)
 	tlsf_ext_free(tlsf, blk);
 }
 
+/*
+ * trim_block: given a used block, return the space beyond 'size' to the
+ * free lists, if it is large enough to form a block of its own.
+ */
+static void
+trim_block(tlsf_t *tlsf, tlsf_blk_t *blk, size_t size)
+{
+	tlsf_blk_t *remblk, *nextblk;
+
+	ASSERT(!block_free_p(blk));
+	ASSERT(block_length(blk) >= size);
+
+	if (block_length(blk) - size < tlsf->mbs + tlsf->blk_hdr_len) {
+		return;
+	}
+	if ((remblk = split_block(tlsf, blk, size)) == NULL) {
+		return;
+	}
+
+	/* The remainder may now be adjacent to a free block: merge them. */
+	nextblk = get_next_physblk(tlsf, remblk);
+	if (nextblk && block_free_p(nextblk)) {
+		remblk = merge_blocks(tlsf, remblk, nextblk);
+	}
+	insert_block(tlsf, remblk);
+}
+
+/*
+ * tlsf_realloc: resize the allocation, preserving its contents up to the
+ * lesser of the old and new sizes (TLSF-INT only).
+ *
+ * => If 'ptr' is NULL, behaves as tlsf_alloc().
+ * => If 'size' is zero, frees 'ptr' and returns NULL.
+ * => On failure, returns NULL and leaves the original block untouched.
+ * => O(1), except for the copy when the block has to be moved.
+ */
+void *
+tlsf_realloc(tlsf_t *tlsf, void *ptr, size_t size)
+{
+	tlsf_blk_t *blk, *nextblk;
+	size_t len, newlen;
+	void *newptr;
+
+	ASSERT(tlsf->blk_hdr_len == TLSF_BLKHDR_LEN);
+
+	if (ptr == NULL) {
+		return tlsf_alloc(tlsf, size);
+	}
+	if (size == 0) {
+		tlsf_free(tlsf, ptr);
+		return NULL;
+	}
+	if (size > tlsf->size || size > SIZE_MAX / 2) {
+		return NULL;
+	}
+	blk = (tlsf_blk_t *)(void *)((uint8_t *)ptr - TLSF_BLKHDR_LEN);
+	ASSERT(!block_free_p(blk)); /* use-after-free guard */
+
+	len = block_length(blk);
+	newlen = roundup2(size, tlsf->mbs);
+
+	/* Shrinking, or the block already has enough room. */
+	if (newlen <= len) {
+		trim_block(tlsf, blk, newlen);
+		return ptr;
+	}
+
+	/* Grow in place by absorbing the next block, if free and enough. */
+	nextblk = get_next_physblk(tlsf, blk);
+	if (nextblk && block_free_p(nextblk) &&
+	    len + TLSF_BLKHDR_LEN + block_length(nextblk) >= newlen) {
+		blk = merge_blocks(tlsf, blk, nextblk);
+		trim_block(tlsf, blk, newlen);
+		return ptr;
+	}
+
+	/* Otherwise, move: allocate, copy and release the old block. */
+	if ((newptr = tlsf_alloc(tlsf, size)) == NULL) {
+		return NULL;
+	}
+	memcpy(newptr, ptr, len);
+	tlsf_free(tlsf, ptr);
+	return newptr;
+}
+
 uintptr_t
 tlsf_ext_getaddr(const tlsf_blk_t *blk, size_t *length)
 {

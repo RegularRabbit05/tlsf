@@ -34,6 +34,7 @@ size_t		tlsf_unused_space(tlsf_t *);
 
 void *		tlsf_alloc(tlsf_t *, size_t);
 void		tlsf_free(tlsf_t *, void *);
+void *		tlsf_realloc(tlsf_t *, void *, size_t);
 
 tlsf_blk_t *	tlsf_ext_alloc(tlsf_t *, size_t);
 void		tlsf_ext_free(tlsf_t *, tlsf_blk_t *);

@@ -43,7 +43,7 @@ INCS=		tlsf.h
 
 OBJS=		tlsf.o
 
-$(LIB).la:	LDFLAGS+=	-rpath $(LIBDIR) -version-info 1:0:0
+$(LIB).la:	LDFLAGS+=	-rpath $(LIBDIR) -version-info 2:0:1
 install/%.la:	ILIBDIR=	$(DESTDIR)/$(LIBDIR)
 install:	IINCDIR=	$(DESTDIR)/$(INCDIR)/
 #install:	IMANDIR=	$(DESTDIR)/$(MANDIR)/man3/

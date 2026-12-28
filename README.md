@@ -46,6 +46,15 @@ The implementation is written in C99 and distributed under the
 * `void tlsf_free(tlsf_t *tlsf, void *ptr)`
   * Releases the previously allocated memory, given the pointer.
 
+* `void *tlsf_realloc(tlsf_t *tlsf, void *ptr, size_t size)`
+  * Resizes the allocation (`TLSF_INT` only), preserving the contents up
+  to the lesser of the old and new sizes.  It resizes in place if possible;
+  otherwise the data is copied to a new block and the old one is released.
+  The copy is the only part which is not O(1).
+  * If `ptr` is `NULL`, it behaves as `tlsf_alloc`.  If `size` is zero,
+  the memory is released and `NULL` is returned.
+  * On failure, returns `NULL` and the original allocation remains valid.
+
 * `tlsf_blk_t *tlsf_ext_alloc(tlsf_t *tlsf, size_t size)`
   * Allocates the requested `size` of space and returns a reference
   (pointer to an opaque `tlsf_blk_t` type).  On failure, returns `NULL`.

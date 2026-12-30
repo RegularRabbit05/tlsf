@@ -465,10 +465,10 @@ tlsf_ext_alloc(tlsf_t *tlsf, size_t size)
 	 * Get the FL/SL indexes of the size.
 	 */
 	if (size == 0) size = 1;
-	if (size > tlsf->size || size > SIZE_MAX / 2) return NULL;
+	if (size > tlsf->size || size > ULONG_MAX / 2) return NULL;
 	size = roundup2(size, mbs);
 	target = size + (1UL << (ilog2(size) - TLSF_SLI_SHIFT)) - 1;
-	if (target > SIZE_MAX / 2) return NULL;
+	if (target > ULONG_MAX / 2) return NULL;
 	get_mapping(target, &fli, &sli);
 
 	/*
@@ -528,7 +528,7 @@ tlsf_ext_free(tlsf_t *tlsf, tlsf_blk_t *blk)
 {
 	tlsf_blk_t *prevblk, *nextblk;
 
-	ASSERT(!block_free_p(blk)); /* use-after-free guard */
+	if (__predict_false(block_free_p(blk))) abort();
 
 	/* Get the adjacent blocks. */
 	prevblk = get_prev_physblk(tlsf, blk);
@@ -608,11 +608,11 @@ tlsf_realloc(tlsf_t *tlsf, void *ptr, size_t size)
 		tlsf_free(tlsf, ptr);
 		return NULL;
 	}
-	if (size > tlsf->size || size > SIZE_MAX / 2) {
+	if (size > tlsf->size || size > ULONG_MAX / 2) {
 		return NULL;
 	}
 	blk = (tlsf_blk_t *)(void *)((uint8_t *)ptr - TLSF_BLKHDR_LEN);
-	ASSERT(!block_free_p(blk)); /* use-after-free guard */
+	if (__predict_false(block_free_p(blk))) abort();
 
 	len = block_length(blk);
 	newlen = roundup2(size, tlsf->mbs);
@@ -677,6 +677,10 @@ tlsf_create(uintptr_t baseptr, size_t size, unsigned mbs, tlsf_mode_t mode)
 		/* Enforce a minimum MBS. */
 		mbs = TLSF_MBS_DEFAULT;
 	}
+
+	if ((mbs & (mbs - 1)) != 0 || size > ULONG_MAX / 2 ||
+	    size > UINTPTR_MAX - baseptr)
+		return NULL;
 
 	/* Round down to have the size aligned. */
 	size = roundup2(size + 1, mbs) - mbs;
